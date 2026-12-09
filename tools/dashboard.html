@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Регистрации на мероприятие</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --text: #1c2330; --muted: #6b7482;
+    --line: #e4e7ec; --paid: #1f9d63; --unpaid: #d9534f; --total: #2f5bea;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif; }
+  main { max-width: 960px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 14px; margin-bottom: 20px; }
+  .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 28px; }
+  .kpi { background: var(--card); border-radius: 12px; padding: 20px 24px;
+         border-top: 5px solid var(--c); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .kpi .num { font-size: 56px; font-weight: 700; line-height: 1; color: var(--c); }
+  .kpi .lbl { margin-top: 8px; font-size: 15px; color: var(--muted); }
+  .kpi.total { --c: var(--total); } .kpi.paid { --c: var(--paid); } .kpi.unpaid { --c: var(--unpaid); }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .panel { background: var(--card); border-radius: 12px; padding: 18px 20px;
+           box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  h2 { font-size: 16px; margin: 0 0 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { padding: 8px 6px; text-align: right; border-bottom: 1px solid var(--line); }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .03em; }
+  tr:last-child td { border-bottom: 0; }
+  td.p { color: var(--paid); font-weight: 600; } td.u { color: var(--unpaid); font-weight: 600; }
+  .bar { display: inline-block; width: 60px; height: 8px; background: var(--line); border-radius: 4px;
+         overflow: hidden; vertical-align: middle; margin-right: 6px; }
+  .bar i { display: block; height: 100%; background: var(--paid); }
+  tfoot td { font-weight: 700; border-top: 2px solid var(--line); }
+  .wide { grid-column: 1 / -1; }
+  section.followup { margin-top: 16px; }
+  .rate-low { color: var(--unpaid); font-weight: 600; }
+  .rate-high { color: var(--paid); font-weight: 600; }
+  td.vip { font-weight: 700; }
+  .note { color: var(--muted); font-size: 13px; margin: -4px 0 12px; }
+  .scroll { overflow-x: auto; }
+  @media (max-width: 720px) {
+    .kpis, .grid { grid-template-columns: 1fr; }
+    .kpi .num { font-size: 44px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Регистрации на мероприятие</h1>
+  <div class="sub">По данным registrations.csv</div>
+
+  <section class="kpis">
+    <div class="kpi total"><div class="num" id="k-total">–</div><div class="lbl">Всего зарегистрировались</div></div>
+    <div class="kpi paid"><div class="num" id="k-paid">–</div><div class="lbl">Оплатили</div></div>
+    <div class="kpi unpaid"><div class="num" id="k-unpaid">–</div><div class="lbl">Не оплатили</div></div>
+  </section>
+
+  <section class="grid">
+    <div class="panel"><h2>Откуда пришли (канал)</h2><table id="t-source"></table></div>
+    <div class="panel"><h2>По городам</h2><table id="t-city"></table></div>
+  </section>
+
+  <section class="panel followup">
+    <h2>Кому напомнить об оплате</h2>
+    <div class="note" id="followup-note"></div>
+    <div class="scroll"><table id="t-unpaid"></table></div>
+  </section>
+</main>
+
+<script>
+// Данные из registrations.csv (колонки: name, city, registered, source, ticket, paid)
+const DATA = [
+["Айгерим","Астана","2026-10-30","Telegram","VIP","да"],
+["Данияр","Актобе","2026-10-22","Email-рассылка","Стандарт","да"],
+["Ольга","Астана","2026-11-07","Сайт","Стандарт","да"],
+["Нурлан","Астана","2026-10-21","Telegram","Стандарт","да"],
+["Асель","Астана","2026-10-27","Email-рассылка","Стандарт","да"],
+["Ерлан","Астана","2026-11-07","Instagram","VIP","да"],
+["Мадина","Алматы","2026-11-07","Telegram","Стандарт","да"],
+["Тимур","Алматы","2026-10-21","Сайт","Стандарт","да"],
+["Жанна","Астана","2026-11-02","Email-рассылка","Стандарт","да"],
+["Арман","Актобе","2026-11-06","Email-рассылка","Стандарт","да"],
+["Динара","Алматы","2026-11-07","Email-рассылка","Стандарт","да"],
+["Руслан","Алматы","2026-10-23","Партнёры","Стандарт","да"],
+["Алина","Астана","2026-11-08","Telegram","VIP","нет"],
+["Бекзат","Алматы","2026-11-13","Telegram","VIP","нет"],
+["Сауле","Астана","2026-10-31","Instagram","Онлайн","да"],
+["Ильяс","Караганда","2026-11-11","Instagram","Стандарт","да"],
+["Камила","Алматы","2026-11-05","Сайт","Стандарт","нет"],
+["Санжар","Шымкент","2026-10-29","Instagram","Стандарт","нет"],
+["Елена","Караганда","2026-10-25","Telegram","Стандарт","нет"],
+["Азамат","Астана","2026-11-02","Email-рассылка","Стандарт","да"],
+["Гульнара","Шымкент","2026-10-30","Telegram","VIP","нет"],
+["Максим","Караганда","2026-11-07","Telegram","Стандарт","да"],
+["Аружан","Алматы","2026-10-28","Партнёры","VIP","да"],
+["Ерасыл","Караганда","2026-10-21","Партнёры","Стандарт","нет"],
+["Томирис","Шымкент","2026-10-29","Telegram","Онлайн","да"],
+["Даурен","Алматы","2026-10-20","Telegram","Стандарт","да"],
+["Карина","Астана","2026-11-04","Instagram","Онлайн","да"],
+["Олжас","Караганда","2026-10-24","Instagram","Стандарт","нет"],
+["Айдана","Астана","2026-11-04","Instagram","Стандарт","нет"],
+["Марат","Астана","2026-11-06","Сайт","Стандарт","нет"]
+];
+const CITY = 1, SOURCE = 3, PAID = 5;
+const isPaid = r => r[PAID].trim().toLowerCase() === "да";
+
+function group(idx) {
+  const m = new Map();
+  for (const r of DATA) {
+    const k = r[idx];
+    const g = m.get(k) || { name: k, total: 0, paid: 0 };
+    g.total++; if (isPaid(r)) g.paid++;
+    m.set(k, g);
+  }
+  return [...m.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, "ru"));
+}
+
+// Цвет доли оплат: красный — меньше 50%, зелёный — 75% и выше.
+const rateClass = x => x < 50 ? "rate-low" : x >= 75 ? "rate-high" : "";
+
+function render(id, title, rows) {
+  const sum = rows.reduce((s, g) => ({ t: s.t + g.total, p: s.p + g.paid }), { t: 0, p: 0 });
+  const pct = (p, t) => t ? Math.round(p / t * 100) : 0;
+  let h = `<thead><tr><th>${title}</th><th>Всего</th><th>Оплатили</th><th>Не оплатили</th><th>% оплат</th></tr></thead><tbody>`;
+  for (const g of rows) {
+    const x = pct(g.paid, g.total);
+    h += `<tr><td>${g.name}</td><td>${g.total}</td><td class="p">${g.paid}</td><td class="u">${g.total - g.paid}</td>
+          <td class="${rateClass(x)}"><span class="bar"><i style="width:${x}%"></i></span>${x}%</td></tr>`;
+  }
+  h += `</tbody><tfoot><tr><td>Итого</td><td>${sum.t}</td><td>${sum.p}</td><td>${sum.t - sum.p}</td><td>${pct(sum.p, sum.t)}%</td></tr></tfoot>`;
+  document.getElementById(id).innerHTML = h;
+}
+
+const total = DATA.length, paid = DATA.filter(isPaid).length;
+document.getElementById("k-total").textContent = total;
+document.getElementById("k-paid").textContent = paid;
+document.getElementById("k-unpaid").textContent = total - paid;
+render("t-source", "Канал", group(SOURCE));
+render("t-city", "Город", group(CITY));
+
+// --- Кому напомнить об оплате ---
+const NAME = 0, REG = 2, TICKET = 4;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const day = s => Date.UTC(...s.split("-").map((v, i) => i === 1 ? v - 1 : +v));
+const fmt = s => s.split("-").reverse().join(".");
+const lastDate = DATA.map(r => r[REG]).sort().pop();   // «сегодня» = последняя дата в данных
+const unpaidRows = DATA.filter(r => !isPaid(r))
+  .map(r => ({ r, wait: Math.round((day(lastDate) - day(r[REG])) / 86400000) }))
+  .sort((a, b) => b.wait - a.wait || a.r[NAME].localeCompare(b.r[NAME], "ru"));
+document.getElementById("followup-note").textContent =
+  `Не оплатили ${unpaidRows.length} из ${DATA.length}. Дольше всех ждём вверху списка. Дни считаются на ${fmt(lastDate)}, последнюю дату в данных.`;
+document.getElementById("t-unpaid").innerHTML =
+  `<thead><tr><th>Имя</th><th>Город</th><th>Канал</th><th>Билет</th><th>Зарегистрировался</th><th>Ждём, дней</th></tr></thead><tbody>` +
+  unpaidRows.map(({ r, wait }) =>
+    `<tr><td>${esc(r[NAME])}</td><td>${esc(r[CITY])}</td><td>${esc(r[SOURCE])}</td>` +
+    `<td class="${r[TICKET] === "VIP" ? "vip" : ""}">${esc(r[TICKET])}</td><td>${fmt(r[REG])}</td><td>${wait}</td></tr>`).join("") +
+  `</tbody>`;
+</script>
+</body>
+</html>
